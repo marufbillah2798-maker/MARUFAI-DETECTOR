@@ -1,0 +1,40 @@
+<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MARUF AI DETECTOR</title>
+<style>
+body{margin:0 auto;max-width:640px;padding:16px;background:#000;color:#f5f0dc;font:16px/1.5 system-ui,sans-serif}
+h1{color:#ffc400;font-size:1.6rem;letter-spacing:1px}
+input,button{font:inherit;padding:11px;margin:4px 0;border-radius:6px;border:1px solid #6b5500;background:#141000;color:inherit;box-sizing:border-box;width:100%}
+button{background:#ffc400;color:#000;font-weight:700;border:0}
+#drop{display:block;position:relative;overflow:hidden;border:2px dashed #ffc400;border-radius:12px;padding:32px 12px;text-align:center;margin:12px 0}
+.scan::after{content:"";position:absolute;left:0;right:0;height:3px;background:#ffc400;box-shadow:0 0 18px 6px #ffc400;animation:s 1.4s infinite alternate}
+@keyframes s{from{top:0}to{top:100%}}
+td{border-bottom:1px solid #332900;padding:6px;vertical-align:top;word-break:break-word}table{width:100%;border-collapse:collapse}
+@media print{body{background:#fff;color:#000}.no{display:none}h1{color:#000}}
+</style></head><body>
+<h1>MARUF AI DETECTOR</h1>
+<button class="no" onclick="lang=lang=='bn'?'en':'bn';draw()">বাংলা / English</button>
+<div id="auth" class="no"><input id="n" placeholder="Username (3+)"><input id="p" type="password" placeholder="Password (8+)">
+<button onclick="enter('login')" data-t="login"></button><button onclick="enter('register')" data-t="reg"></button></div>
+<div id="app" hidden><label id="drop" class="no"><span data-t="drop"></span><input id="f" type="file" accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.webm"></label>
+<button class="no" onclick="hist()" data-t="hist"></button><div id="list" class="no"></div></div>
+<p id="msg" role="status"></p><div id="out"></div>
+<script>
+const T={bn:{login:"লগইন",reg:"নতুন অ্যাকাউন্ট",drop:"ছবি বা ভিডিও এখানে দিন",hist:"আগের স্ক্যান",wait:"বিশ্লেষণ চলছে…",pdf:"PDF ডাউনলোড",note:"এটি একটি AI মডেলের অনুমান, প্রমাণ নয়। স্কোর ক্যালিব্রেটেড সম্ভাবনা নয়। AI এডিটিং ও ডিপফেক এই সংস্করণে নির্ণয় করা হয় না। মেটাডেটা মুছে বা বদলে ফেলা যায়।",LIKELY_AI:"AI দিয়ে তৈরি হওয়ার সম্ভাবনা বেশি",LIKELY_REAL:"আসল হওয়ার সম্ভাবনা বেশি",INCONCLUSIVE:"নিশ্চিত নয়"},
+en:{login:"Log in",reg:"Create account",drop:"Drop or choose a photo or video",hist:"Scan history",wait:"Analyzing…",pdf:"Download PDF",note:"This is one AI model’s estimate, not proof. The score is not a calibrated probability. AI editing and deepfakes are not assessed in this version. Metadata can be removed or altered.",LIKELY_AI:"Likely AI-generated",LIKELY_REAL:"Likely real",INCONCLUSIVE:"Inconclusive"}};
+const L={assessment:"ফলাফল",ai_score:"AI স্কোর (%)",ai_editing:"AI এডিটিং",deepfake:"ডিপফেক",ai_tool:"মেটাডেটায় লেখা টুল",confidence:"কনফিডেন্স",face_region_score:"মুখের অংশের AI স্কোর",camera_make:"ক্যামেরা ব্র্যান্ড",camera_model:"ক্যামেরা মডেল",captured:"ধারণের সময়",iso:"ISO",aperture:"অ্যাপারচার",shutter_seconds:"শাটার (সেকেন্ড)",software:"সফটওয়্যার",gps:"GPS",c2pa:"C2PA",file:"ফাইল",model:"AI মডেল"};
+let lang="bn",token="",last=null;const $=i=>document.getElementById(i),t=k=>T[lang][k];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
+async function api(u,o={}){o.headers={...o.headers,Authorization:"Bearer "+token};const r=await fetch(u,o),d=await r.json().catch(()=>({}));if(!r.ok)throw Error(typeof d.detail=="string"?d.detail:"Error "+r.status+" (name 3+, password 8+)");return d}
+async function enter(a){try{token=(await api("/api/"+a,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:$("n").value,password:$("p").value})})).token;$("auth").hidden=true;$("app").hidden=false;$("msg").textContent=""}catch(e){$("msg").textContent=e.message}}
+async function send(file){if(!file)return;const v=/\.(mp4|mov|webm)$/i.test(file.name),b=new FormData();b.append("file",file);$("drop").classList.add("scan");$("msg").textContent=t("wait");$("out").innerHTML="";
+try{let r=await api("/api/analyze/"+(v?"video":"photo"),{method:"POST",body:b});
+if(v){let j;do{await new Promise(s=>setTimeout(s,3000));j=await api("/api/jobs/"+r.job_id)}while(j.status=="processing");if(j.status!="done")throw Error("Video analysis failed");r=j.result}
+last=r;$("msg").textContent="";draw()}catch(e){$("msg").textContent=e.message}$("drop").classList.remove("scan");$("f").value=""}
+function draw(){document.querySelectorAll("[data-t]").forEach(e=>e.textContent=t(e.dataset.t));if(!last)return;const c=last.c2pa;
+const d={file:last.file,assessment:t(last.assessment),ai_score:last.ai_score,ai_editing:"UNKNOWN",deepfake:"UNKNOWN",confidence:"UNKNOWN",ai_tool:c.declares_ai?c.generator:"UNKNOWN",...last,c2pa:`${c.status}, validation: ${c.validation}, ${c.generator}${c.declares_ai?", declares AI":""}`};d.assessment=t(last.assessment);
+let h="<table>"+Object.keys(L).filter(k=>k in d).map(k=>`<tr><td>${lang=="bn"?L[k]:k.replaceAll("_"," ")}</td><td>${esc(d[k])}</td></tr>`).join("")+"</table>";
+if(last.frames)h+="<h3>Frames</h3><table><tr><td>sec</td><td>AI %</td><td>face %</td></tr>"+last.frames.map(f=>`<tr><td>${f.second}</td><td>${f.ai_score}</td><td>${f.face_score??"UNKNOWN"}</td></tr>`).join("")+"</table>";
+$("out").innerHTML=h+`<p>${t("note")}</p><button class="no" onclick="print()">${t("pdf")}</button>`}
+async function hist(){try{const a=await api("/api/history");$("list").innerHTML="";a.forEach(r=>{const b=document.createElement("button");b.textContent=new Date(r.at*1000).toLocaleString()+" — "+r.file;b.onclick=()=>{last=r;draw()};$("list").append(b)});if(!a.length)$("list").textContent="—"}catch(e){$("msg").textContent=e.message}}
+$("f").onchange=e=>send(e.target.files[0]);
+$("drop").ondragover=e=>e.preventDefault();$("drop").ondrop=e=>{e.preventDefault();send(e.dataTransfer.files[0])};draw();
+</script></body></html>
